@@ -1247,13 +1247,31 @@ function productForm(id) {
         if (!b) return;
         e.preventDefault();
         if (b.dataset.c === '__new') {
-          const name = (prompt('New category name') || '').trim();
-          if (!name) return;
-          if (!S.settings.categories.includes(name)) { S.settings.categories.push(name); save(); }
-          category = name;
-          const nb = document.createElement('button');
-          nb.className = 'chip'; nb.dataset.c = name; nb.textContent = name;
-          b.before(nb);
+          const inp = document.createElement('input');
+          inp.className = 'input'; inp.placeholder = 'New category, then press return';
+          inp.style.marginTop = '8px';
+          b.parentElement.after(inp); b.remove(); inp.focus();
+          const add = () => {
+            const name = inp.value.trim();
+            inp.remove();
+            const wrap = $('#pf-cats');
+            if (name) {
+              if (!S.settings.categories.includes(name)) { S.settings.categories.push(name); save(); }
+              category = name;
+              if (!$$('.chip', wrap).some(x => x.dataset.c === name)) {
+                const nb = document.createElement('button');
+                nb.className = 'chip'; nb.dataset.c = name; nb.textContent = name;
+                wrap.appendChild(nb);
+              }
+            }
+            const again = document.createElement('button');
+            again.className = 'chip'; again.dataset.c = '__new'; again.textContent = '+ New';
+            wrap.appendChild(again);
+            $$('#pf-cats .chip').forEach(x => x.classList.toggle('on', x.dataset.c === category));
+          };
+          inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); inp.blur(); } });
+          inp.addEventListener('blur', add, { once: true });
+          return;
         } else category = category === b.dataset.c ? '' : b.dataset.c;
         $$('#pf-cats .chip').forEach(x => x.classList.toggle('on', x.dataset.c === category));
       });

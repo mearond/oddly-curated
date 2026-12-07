@@ -1,5 +1,10 @@
 // Firebase web config for Oddly Curated.
-// Paste the config from Firebase console → Project settings → Your apps → Web app.
-// (These values are not secret: your data is protected by sign-in and the Firestore rules.)
-// You can also leave this as null and paste the config inside the app (More → Settings → Cloud).
-window.OC_FIREBASE_CONFIG = null;
+// These values are not secret: your data is protected by sign-in and the Firestore rules.
+window.OC_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyAsMwlk2p2NVY3t15_wdf-pqHRumR3oHDo',
+  authDomain: 'oddly-curated.firebaseapp.com',
+  projectId: 'oddly-curated',
+  storageBucket: 'oddly-curated.firebasestorage.app',
+  messagingSenderId: '976135352682',
+  appId: '1:976135352682:web:3c9cba595b6b4a54247513',
+};

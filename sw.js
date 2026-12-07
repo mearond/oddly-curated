@@ -1,5 +1,5 @@
 // Offline support: network first, fall back to the cached copy.
-const CACHE = 'oddly-curated-v2';
+const CACHE = 'oddly-curated-v3';
 const SHELL = ['./', './index.html', './styles.css', './app.js', './cloud.js', './firebase-config.js', './manifest.webmanifest',
   './icons/apple-touch-icon.png', './icons/icon-192.png', './icons/icon-512.png', './icons/favicon-32.png'];
 

@@ -262,3 +262,11 @@ textarea.input { min-height: 80px; resize: vertical; }
 .actions-grid a, .actions-grid button { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 10px 4px; font-size: 12px; font-weight: 600; text-decoration: none; color: var(--accent); }
 .actions-grid svg { width: 20px; height: 20px; }
 .steps li { margin-bottom: 8px; }
+
+/* ---------- sync status ---------- */
+.sync-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); text-decoration: none; white-space: nowrap; flex: none; }
+.sync-chip.ok { background: var(--ok-soft); color: var(--ok); }
+.sync-chip.busy { background: var(--accent-soft); color: var(--accent); }
+.sync-chip.offline, .sync-chip.signed-out { background: var(--warn-soft); color: var(--warn); }
+.sync-chip.error { background: var(--danger-soft); color: var(--danger); }
+.greet.row { gap: 8px; }

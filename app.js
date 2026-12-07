@@ -215,6 +215,7 @@ async function loadState() {
     try { const ls = localStorage.getItem('oc-state'); if (ls) data = JSON.parse(ls); } catch (e) { /* ignore */ }
   }
   S = migrate(data);
+  S.__fresh = !data;
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { /* ignore */ }
 }
 
@@ -222,6 +223,7 @@ let saveTimer;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 120); }
 async function persist() {
   clearTimeout(saveTimer);
+  try { Sync.track(); } catch (e) { console.warn(e); }
   try {
     await kv.set('state', S);
   } catch (e) {
@@ -371,6 +373,7 @@ function route() {
   const [name, id] = hash.split('/');
   const view = views[name] || views.home;
   closeSheet(true);
+  pendingRender = false;
   const sameRoute = currentRoute === hash;
   currentRoute = hash;
   const v = view(id ? decodeURIComponent(id) : undefined);
@@ -384,6 +387,12 @@ function route() {
   if (!sameRoute) window.scrollTo(0, 0);
   if (v.mount) v.mount();
   document.title = v.title === S.settings.businessName ? v.title : `${v.title} · ${S.settings.businessName}`;
+}
+let pendingRender = false;
+function safeRerender() {
+  const busy = $('#sheet-root .sheet') || /^(new-order|edit-order|product-new|product-edit|settings|account|cloud-setup)/.test(currentRoute);
+  if (busy) { pendingRender = true; return; }
+  rerender();
 }
 function rerender() { const y = window.scrollY; const r = currentRoute; currentRoute = r; route(); window.scrollTo(0, y); }
 function go(hash, replace) { if (replace) location.replace(hash); else location.hash = hash; }
@@ -416,10 +425,13 @@ views.home = () => {
   const hour = new Date().getHours();
   const hi = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const d = new Date();
-  const needBackup = S.orders.length + S.products.length > 0 &&
+  const needBackup = !Sync.user() && S.orders.length + S.products.length > 0 &&
     (Date.now() - new Date(S.settings.lastBackup || S.settings.createdAt).getTime()) > 7 * 864e5;
 
-  let html = `<div class="greet">${hi} ✨ · ${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}</div>`;
+  let html = `<div class="greet row"><span class="grow">${hi} ✨ · ${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}</span>${syncChip()}</div>`;
+  if (Sync.configured() && !Sync.user() && Sync.status().key === 'signed-out') {
+    html += `<a class="card row" href="#/account" style="text-decoration:none"><div style="font-size:26px">☁️</div><div class="grow"><b>Sign in to your cloud</b><div class="small muted">So your shop is backed up and synced on all your devices.</div></div>${ICON.chev}</a>`;
+  }
 
   if (!S.products.length && !S.orders.length) {
     html += `<div class="card">
@@ -1031,7 +1043,7 @@ actions['f-save'] = () => {
     o.paymentMethod = d.paymentMethod;
     o.updatedAt = new Date().toISOString();
   } else {
-    o = { id: uid(), number: S.settings.nextOrderNo++, status: 'pending', createdAt: new Date().toISOString(), ...fields,
+    o = { id: uid(), number: Math.max(0, ...S.orders.map(x => x.number || 0)) + 1, status: 'pending', createdAt: new Date().toISOString(), ...fields,
       paid: !!d.paid, paymentMethod: d.paymentMethod, paidAt: d.paid ? new Date().toISOString() : null, completedAt: null };
     S.orders.push(o);
     applyStock(o.items, -1);
@@ -1610,10 +1622,11 @@ views.more = () => {
     </div>
     <div class="list menu">
       <button class="item" data-action="copy-delivery">${ICON.truck}<div class="grow"><div class="title">Copy delivery info</div><div class="sub">Ready to paste in TikTok / Telegram</div></div>${ICON.copy}</button>
+      ${item('#/account', '<span style="font-size:20px;width:22px;text-align:center">☁️</span>', 'Cloud database', Sync.user() ? esc(Sync.user().email) + ' · ' + esc(Sync.status().text) : 'Back up & sync your shop')}
       ${item('#/settings', ICON.gear, 'Settings & backup', 'Delivery places, payment methods, export')}
       ${item('#/install', ICON.phoneApp, 'Install on iPhone', 'Put Oddly Curated on your home screen')}
     </div>
-    <p class="small muted" style="text-align:center;margin-top:20px">${esc(S.settings.businessName)} · v${APP_VERSION}<br>Your data is stored only on this device.</p>`;
+    <p class="small muted" style="text-align:center;margin-top:20px">${esc(S.settings.businessName)} · v${APP_VERSION}<br>${Sync.user() ? 'Saved on this phone and in your cloud database.' : 'Your data is stored only on this device.'}</p>`;
   return { title: 'More', html };
 };
 
@@ -1634,7 +1647,13 @@ views.install = () => ({
    ========================================================= */
 views.settings = () => {
   const st = S.settings;
+  const u = Sync.user();
   const html = `
+    <div class="section-title"><h2>Cloud database</h2></div>
+    <a class="list" href="#/account" style="display:block;text-decoration:none"><div class="item">
+      <div style="font-size:24px">☁️</div>
+      <div class="grow"><div class="title">${u ? esc(u.email) : Sync.configured() ? 'Not signed in' : 'Not set up yet'}</div><div class="sub">${u ? 'Backed up & synced across your devices' : Sync.configured() ? 'Sign in to back up & sync' : 'Set up a free online database'}</div></div>
+      ${syncChip()}</div></a>
     <div class="section-title"><h2>Business</h2></div>
     <div class="card">
       <div class="field"><label>Business name</label><input class="input" id="s-name" value="${esc(st.businessName)}"></div>
@@ -1665,7 +1684,7 @@ views.settings = () => {
 
     <div class="section-title"><h2>Backup</h2></div>
     <div class="card">
-      <div class="small muted" style="margin-bottom:10px">Last backup: <b>${st.lastBackup ? esc(new Date(st.lastBackup).toLocaleString()) : 'never'}</b>. Your data lives only on this phone, so save a backup every week.</div>
+      <div class="small muted" style="margin-bottom:10px">Last backup file: <b>${st.lastBackup ? esc(new Date(st.lastBackup).toLocaleString()) : 'never'}</b>. ${u ? 'Your cloud database already keeps everything safe. A backup file is an extra copy you keep yourself.' : 'Without the cloud, your data lives only on this phone, so save a backup every week.'}</div>
       <button class="btn primary block" data-action="backup">${ICON.save} Save backup file</button>
       <label class="btn block" style="margin-top:8px" for="s-restore">Restore from backup</label>
       <input type="file" id="s-restore" accept=".json,application/json" hidden>
@@ -1707,8 +1726,9 @@ views.settings = () => {
           const data = JSON.parse(await file.text());
           const st2 = data && data.app === 'oddly-curated' ? data.data : data;
           if (!st2 || !Array.isArray(st2.orders) || !Array.isArray(st2.products)) throw new Error('bad');
-          if (!(await confirmBox('Restore this backup?', `It has ${st2.products.length} products and ${st2.orders.length} orders. Everything currently in the app will be replaced.`, 'Restore', true))) return;
+          if (!(await confirmBox('Restore this backup?', `It has ${st2.products.length} products and ${st2.orders.length} orders. Everything currently in the app${Sync.user() ? ' and in your cloud' : ''} will be replaced.`, 'Restore', true))) return;
           S = migrate(st2);
+          delete S.__fresh;
           await persist();
           toast('Backup restored ✓');
           go('#/home');
@@ -1760,10 +1780,150 @@ actions['export-customers'] = () => {
   shareOrDownload(`oddly-curated-customers-${todayStr()}.csv`, '﻿' + csv(rows), 'text/csv');
 };
 actions['wipe'] = async () => {
-  if (!(await confirmBox('Delete ALL data?', 'Every product, order, customer and expense will be erased from this phone. Save a backup first!', 'Delete everything', true))) return;
+  if (!(await confirmBox('Delete ALL data?', Sync.user() ? 'Every product, order, customer and expense will be erased from this phone AND from your cloud database. Save a backup first!' : 'Every product, order, customer and expense will be erased from this phone. Save a backup first!', 'Delete everything', true))) return;
   if (!(await confirmBox('Are you completely sure?', 'This cannot be undone.', 'Yes, delete', true))) return;
   S = defaultState(); await persist(); toast('All data deleted'); go('#/home');
 };
+
+/* =========================================================
+   CLOUD: account & setup
+   ========================================================= */
+const FIRESTORE_RULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{userId}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}`;
+
+function syncChip(st = Sync.status()) {
+  return `<a class="sync-chip ${st.key}" data-sync-chip href="#/account">${st.icon} ${esc(st.text)}</a>`;
+}
+
+views.account = () => {
+  const u = Sync.user();
+  const st = Sync.status();
+  let html;
+  if (!Sync.configured()) {
+    html = `<div class="card">
+        <div class="serif" style="font-size:22px;font-weight:700;margin-bottom:6px">Put your shop in the cloud ☁️</div>
+        <div class="muted" style="margin-bottom:12px">Connect a free Firebase database so every product, order and customer is backed up online and the same on all your devices. It still works offline: changes upload when you're back online.</div>
+        <a class="btn primary block" href="#/cloud-setup">Set up the cloud database</a>
+      </div>`;
+  } else if (u) {
+    const n = Sync.pending();
+    html = `<div class="detail-head"><div style="font-size:44px">☁️</div>
+        <div class="serif" style="font-size:22px;font-weight:700">${esc(u.email)}</div>
+        <div style="margin-top:6px">${syncChip(st)}</div></div>
+      <div class="card">
+        <div class="kv"><span class="k">Products</span><span class="v">${S.products.length}</span></div>
+        <div class="kv"><span class="k">Orders</span><span class="v">${S.orders.length}</span></div>
+        <div class="kv"><span class="k">Customers</span><span class="v">${S.customers.length}</span></div>
+        <div class="kv"><span class="k">Changes waiting to upload</span><span class="v">${n}</span></div>
+      </div>
+      <div class="note info">✅ Everything you do is saved on this phone first, then uploaded. Sign in with the same email on another phone or laptop to see the same shop.</div>
+      <button class="btn block" data-action="sync-now">🔄 Sync now</button>
+      <button class="btn danger block" style="margin-top:8px" data-action="sign-out">Sign out of this phone</button>
+      <p class="small muted" style="text-align:center;margin-top:16px"><a class="link" href="#/cloud-setup">Cloud setup details</a></p>`;
+  } else if (st.key === 'busy') {
+    html = `<div class="empty"><div class="em">☁️</div><b>Connecting…</b></div>`;
+  } else {
+    const hasLocal = S.products.length + S.orders.length + S.customers.length > 0;
+    html = `<div class="card">
+        <div class="serif" style="font-size:22px;font-weight:700;margin-bottom:4px">Sign in</div>
+        <div class="muted small" style="margin-bottom:12px">First time? Type your email and a password, then tap <b>Create account</b>.</div>
+        <div class="field"><label>Email</label><input class="input" id="ac-email" type="email" autocomplete="username" autocapitalize="off" inputmode="email"></div>
+        <div class="field"><label>Password</label><input class="input" id="ac-pass" type="password" autocomplete="current-password" placeholder="At least 6 characters"></div>
+        <div class="note" id="ac-err" hidden></div>
+        <div class="btn-row"><button class="btn" id="ac-up">Create account</button><button class="btn primary" id="ac-in">Sign in</button></div>
+        <button class="link" id="ac-reset" style="display:block;margin:14px auto 0">Forgot password?</button>
+      </div>
+      ${hasLocal ? `<div class="note info">📦 The ${S.products.length} products and ${S.orders.length} orders already on this phone will be uploaded to your account when you sign in.</div>` : ''}
+      ${st.key === 'error' ? `<div class="note">⚠️ ${esc(st.text)}</div>` : ''}
+      <p class="small muted" style="text-align:center;margin-top:16px"><a class="link" href="#/cloud-setup">Cloud setup</a></p>`;
+  }
+  return {
+    title: 'Cloud database', back: '#/more', tab: 'more', html,
+    mount() {
+      const inBtn = $('#ac-in');
+      if (!inBtn) return;
+      const err = msg => { const e = $('#ac-err'); e.hidden = !msg; e.textContent = msg || ''; };
+      const go2 = async (fn, okMsg) => {
+        const email = $('#ac-email').value.trim(), pass = $('#ac-pass').value;
+        if (!email || !pass) { err('Type your email and password.'); return; }
+        const B = Sync.backend();
+        if (!B) { err('The cloud is still loading. Check your internet and try again.'); return; }
+        $$('#ac-in, #ac-up').forEach(b => { b.disabled = true; });
+        try { await B[fn](email, pass); toast(okMsg); go('#/home'); }
+        catch (e) { err(authMessage(e)); }
+        finally { $$('#ac-in, #ac-up').forEach(b => { b.disabled = false; }); }
+      };
+      inBtn.onclick = () => go2('signIn', 'Signed in ✓ Syncing your shop…');
+      $('#ac-up').onclick = () => go2('signUp', 'Account created ✓ Uploading your shop…');
+      $('#ac-reset').onclick = async () => {
+        const email = $('#ac-email').value.trim();
+        if (!email) { err('Type your email first, then tap Forgot password.'); return; }
+        try { await Sync.backend().reset(email); err(''); toast('Password reset email sent'); }
+        catch (e) { err(authMessage(e)); }
+      };
+    },
+  };
+};
+
+actions['sync-now'] = async () => {
+  toast('Syncing…');
+  const ok = await Sync.waitForUpload(8000);
+  toast(ok ? 'All synced ✓' : 'Still waiting for internet — changes are safe on this phone');
+  if (currentRoute === 'account') rerender();
+};
+actions['sign-out'] = async () => {
+  if (!(await confirmBox('Sign out of this phone?', 'Your shop stays safe in the cloud. This phone will be emptied until you sign in again.', 'Sign out', true))) return;
+  const ok = await Sync.waitForUpload(6000);
+  if (!ok && !(await confirmBox(`${Sync.pending()} changes haven't uploaded yet`, 'You seem to be offline. If you sign out now those changes will be lost.', 'Sign out anyway', true))) return;
+  await Sync.signOutAndClear();
+  toast('Signed out');
+  go('#/account');
+};
+
+views['cloud-setup'] = () => {
+  const cfg = Sync.getConfig();
+  const html = `
+    <div class="note info">This takes about 10 minutes, once. It's free: Firebase's free plan is far more than a small shop needs.</div>
+    <div class="card"><ol class="steps" style="padding-left:20px;margin:0">
+      <li>Go to <b>console.firebase.google.com</b> and sign in with a Google account.</li>
+      <li>Tap <b>Create a project</b>, name it <b>oddly-curated</b>. You can turn off Google Analytics.</li>
+      <li>In the project, tap the <b>&lt;/&gt; Web</b> icon to add a web app. Name it <b>Oddly Curated</b> (no Hosting needed). Copy the <b>firebaseConfig</b> it shows.</li>
+      <li>Go to <b>Build → Authentication → Get started → Email/Password</b>, turn on the first switch, and save.</li>
+      <li>Go to <b>Build → Firestore Database → Create database</b>. Choose a location (e.g. <b>eur3</b>), start in <b>production mode</b>.</li>
+      <li>In Firestore, open the <b>Rules</b> tab, replace everything with the rules below, and tap <b>Publish</b>.</li>
+      <li>Paste the firebaseConfig below and tap <b>Connect</b>. Then create your account.</li>
+    </ol></div>
+    <div class="section-title"><h2>Firestore rules</h2><button class="link" data-action="copy-rules">Copy</button></div>
+    <pre class="card small" style="white-space:pre-wrap;overflow-x:auto;margin-top:0">${esc(FIRESTORE_RULES)}</pre>
+    <div class="section-title"><h2>Your firebaseConfig</h2></div>
+    ${window.OC_FIREBASE_CONFIG ? `<div class="note info">✅ Connected to project <b>${esc(window.OC_FIREBASE_CONFIG.projectId)}</b> (built into the app).</div>` : `
+    <textarea class="input" id="cs-cfg" style="min-height:180px;font-size:13px;font-family:ui-monospace,Menlo,monospace" placeholder="const firebaseConfig = {&#10;  apiKey: &quot;…&quot;,&#10;  authDomain: &quot;…&quot;,&#10;  projectId: &quot;…&quot;,&#10;  …&#10;};">${cfg ? esc(JSON.stringify(cfg, null, 2)) : ''}</textarea>
+    <div class="note" id="cs-err" hidden></div>
+    <button class="btn primary block" style="margin-top:8px" id="cs-save">${cfg ? 'Update & reconnect' : 'Connect'}</button>`}`;
+  return {
+    title: 'Cloud setup', back: '#/account', tab: 'more', html,
+    mount() {
+      const b = $('#cs-save');
+      if (!b) return;
+      b.onclick = () => {
+        const e = $('#cs-err');
+        try {
+          const c = Sync.parseConfig($('#cs-cfg').value);
+          Sync.setConfig(c);
+          toast('Connected ✓ Now sign in');
+          setTimeout(() => { location.hash = '#/account'; location.reload(); }, 600);
+        } catch (err) { e.hidden = false; e.textContent = 'That doesn\'t look like a firebaseConfig: ' + err.message; }
+      };
+    },
+  };
+};
+actions['copy-rules'] = () => copyText(FIRESTORE_RULES, 'Rules copied — paste them in Firestore → Rules');
 
 /* =========================================================
    Start
@@ -1771,8 +1931,25 @@ actions['wipe'] = async () => {
 window.addEventListener('hashchange', route);
 (async function start() {
   await loadState();
+  await Sync.load();
+  if (S.__fresh) Sync.baseline();
+  delete S.__fresh;
   if (!location.hash) location.replace('#/home');
   route();
+  Sync.onRemoteChange(safeRerender);
+  let lastKey = null, lastUser = null;
+  Sync.onStatus(st => {
+    $$('[data-sync-chip]').forEach(el => { el.outerHTML = syncChip(st); });
+    const uNow = Sync.user() ? Sync.user().uid : null;
+    const minor = k => k === 'ok' || k === 'busy' || k === 'offline';
+    if ((uNow !== lastUser || (st.key !== lastKey && !(minor(st.key) && minor(lastKey)))) && /^(account|home|more|settings)$/.test(currentRoute) && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) {
+      lastKey = st.key; lastUser = uNow; rerender();
+      return;
+    }
+    lastKey = st.key; lastUser = uNow;
+    if (st.key === 'ok' && pendingRender) safeRerender();
+  });
+  Sync.init(window.__OC_FAKE_BACKEND);
   if ('serviceWorker' in navigator && location.protocol === 'https:' && window.self === window.top) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

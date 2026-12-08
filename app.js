@@ -1984,6 +1984,17 @@ window.addEventListener('hashchange', route);
   });
   Sync.init(window.__OC_FAKE_BACKEND);
   if ('serviceWorker' in navigator && location.protocol === 'https:' && window.self === window.top) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      // Check for a new version whenever the app is opened again.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
+    // When a new version takes over, reload once so you see it straight away.
+    let reloaded = false;
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloaded) return;
+      reloaded = true;
+      persist().finally(() => location.reload());
+    });
   }
 })();

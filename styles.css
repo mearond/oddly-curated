@@ -96,24 +96,22 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .icon-btn svg { width: 20px; height: 20px; }
 .top-action { border: 0; background: var(--fab); color: #fff; border-radius: 999px; padding: 9px 16px; font-weight: 700; font-size: 15px; text-decoration: none; flex: none; box-shadow: var(--shadow-lg); }
 
-#view { padding: 4px 16px calc(var(--bottom) + 120px); animation: fadein .25s ease; }
+#view { padding: 4px 16px calc(var(--bottom) + 100px); animation: fadein .25s ease; }
 @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
-/* ---------- tab bar (floating) ---------- */
+/* ---------- tab bar (docked, solid) ---------- */
 #tabbar {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 10px); z-index: 30;
-  width: calc(100% - 24px); max-width: 600px;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
-  padding: 6px 8px;
-  background: var(--glass);
-  backdrop-filter: saturate(1.6) blur(20px); -webkit-backdrop-filter: saturate(1.6) blur(20px);
-  border: 1px solid var(--line); border-radius: 26px;
-  box-shadow: 0 12px 32px rgba(11, 34, 48, .16);
+  padding: 6px max(8px, calc((100% - 640px) / 2 + 8px)) calc(var(--bottom) + 6px);
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 20px rgba(11, 34, 48, .06);
 }
 #tabbar a { display: flex; flex-direction: column; align-items: center; gap: 2px; text-decoration: none; color: var(--muted); font-size: 11px; font-weight: 600; padding: 6px 0; border-radius: 18px; transition: color .2s, background .2s; }
 #tabbar a.on { color: var(--accent); background: var(--accent-soft); }
 #tabbar a.on svg { stroke-width: 2.2; }
-#tabbar .tab-add { justify-self: center; width: 54px; height: 54px; border-radius: 20px; background: var(--fab); color: #fff; display: grid; place-items: center; box-shadow: var(--shadow-lg); margin-top: -26px; padding: 0; transition: transform .15s; }
+#tabbar .tab-add { justify-self: center; width: 52px; height: 52px; border-radius: 18px; background: var(--fab); color: #fff; display: grid; place-items: center; box-shadow: 0 6px 16px rgba(12, 110, 133, .3); padding: 0; transition: transform .15s; }
 #tabbar .tab-add:active { transform: scale(.94); }
 #tabbar .tab-add svg { width: 26px; height: 26px; stroke-width: 2.4; }
 body.no-tabs #tabbar { display: none; }
@@ -293,10 +291,10 @@ textarea.input { min-height: 80px; resize: vertical; }
 .sheet h3 { font-family: var(--serif); font-size: 22px; font-weight: 600; margin: 4px 0 12px; }
 .sheet .sheet-head { display: flex; align-items: center; justify-content: space-between; position: sticky; top: -8px; background: var(--bg); padding-top: 4px; z-index: 2; }
 
-#toast { position: fixed; left: 50%; bottom: calc(var(--bottom) + 100px); transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 999px; font-size: 14px; font-weight: 700; opacity: 0; pointer-events: none; transition: .25s; z-index: 60; max-width: 90vw; text-align: center; box-shadow: var(--shadow-lg); }
+#toast { position: fixed; left: 50%; bottom: calc(var(--bottom) + 84px); transform: translate(-50%, 20px); background: var(--ink); color: var(--bg); padding: 11px 18px; border-radius: 999px; font-size: 14px; font-weight: 700; opacity: 0; pointer-events: none; transition: .25s; z-index: 60; max-width: 90vw; text-align: center; box-shadow: var(--shadow-lg); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-.sticky-save { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 640px; padding: 10px 16px calc(var(--bottom) + 10px); background: var(--glass); backdrop-filter: saturate(1.6) blur(18px); -webkit-backdrop-filter: saturate(1.6) blur(18px); border-top: 1px solid var(--line); z-index: 25; display: flex; gap: 10px; align-items: center; }
+.sticky-save { position: fixed; left: 50%; transform: translateX(-50%); bottom: 0; width: 100%; max-width: 640px; padding: 10px 16px calc(var(--bottom) + 10px); background: var(--card); box-shadow: 0 -6px 20px rgba(11, 34, 48, .06); border-top: 1px solid var(--line); z-index: 25; display: flex; gap: 10px; align-items: center; }
 .sticky-save .tot { flex: 1; }
 .sticky-save .tot b { display: block; font-size: 20px; font-weight: 800; }
 .sticky-save .tot span { font-size: 12px; color: var(--muted); }

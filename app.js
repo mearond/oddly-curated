@@ -58,6 +58,25 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
+/* ---------- theme (per device) ---------- */
+function themePref() { try { return localStorage.getItem('oc-theme') || 'system'; } catch (e) { return 'system'; } }
+function applyTheme() {
+  const pref = themePref();
+  const dark = pref === 'dark' || (pref === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const meta = document.getElementById('theme-color');
+  if (meta) meta.setAttribute('content', dark ? '#061219' : '#EEF5F7');
+}
+function setTheme(pref) {
+  try { localStorage.setItem('oc-theme', pref); } catch (e) { /* ignore */ }
+  applyTheme();
+}
+if (window.matchMedia) {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => { if (themePref() === 'system') applyTheme(); };
+  if (mq.addEventListener) mq.addEventListener('change', onChange); else if (mq.addListener) mq.addListener(onChange);
+}
+
 async function copyText(text, msg = 'Copied ✓') {
   try {
     await navigator.clipboard.writeText(text);
@@ -117,6 +136,8 @@ const ICON = {
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  sun: '<svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon: '<svg class="moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   tiktok: '<svg viewBox="0 0 24 24"><path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 2.5 2.3 4 5 4"/></svg>',
 };
 
@@ -487,7 +508,12 @@ views.home = () => {
     <a class="btn" href="#/product-new">${ICON.plus} Add product</a>
   </div>`;
 
-  return { title: S.settings.businessName, html };
+  return { title: S.settings.businessName, html, action: `<button class="icon-btn theme-btn" data-action="toggle-theme" aria-label="Switch light or dark mode">${ICON.moon}${ICON.sun}</button>` };
+};
+actions['toggle-theme'] = () => {
+  const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+  setTheme(dark ? 'light' : 'dark');
+  toast(dark ? '☀️ Light mode' : '🌙 Dark mode');
 };
 
 function byDelivery(a, b) {
@@ -1654,6 +1680,9 @@ views.settings = () => {
       <div style="font-size:24px">☁️</div>
       <div class="grow"><div class="title">${u ? esc(u.email) : Sync.configured() ? 'Not signed in' : 'Not set up yet'}</div><div class="sub">${u ? 'Backed up & synced across your devices' : Sync.configured() ? 'Sign in to back up & sync' : 'Set up a free online database'}</div></div>
       ${syncChip()}</div></a>
+    <div class="section-title"><h2>Appearance</h2></div>
+    <div class="segment" id="s-theme">${[['system', 'Match phone'], ['light', '☀️ Light'], ['dark', '🌙 Dark']].map(([k, l]) => `<button data-t="${k}" class="${themePref() === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+
     <div class="section-title"><h2>Business</h2></div>
     <div class="card">
       <div class="field"><label>Business name</label><input class="input" id="s-name" value="${esc(st.businessName)}"></div>
@@ -1702,6 +1731,10 @@ views.settings = () => {
   return {
     title: 'Settings', back: '#/more', tab: 'more', html,
     mount() {
+      $$('#s-theme button').forEach(b => b.onclick = () => {
+        setTheme(b.dataset.t);
+        $$('#s-theme button').forEach(x => x.classList.toggle('on', x === b));
+      });
       const bind = (sel, fn) => $(sel).addEventListener('change', e => { fn(e.target.value); save(); toast('Saved'); });
       bind('#s-name', v => { st.businessName = v.trim() || 'Oddly Curated'; });
       bind('#s-cur', v => { st.currency = v.trim() || 'ETB'; });
